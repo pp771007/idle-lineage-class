@@ -378,7 +378,7 @@ function patchIllusionSetWpnProc() {
       `dmg = ${ON} ? illusionMagicDmg(dmg, true) : dmg;   /* 🔌 加掛版補丁:奇古獸內建魔法(幻影衝擊/心靈破壞)補上幻覺套裝 2/5 件 */ `,
       '奇古獸特效·玩家'],
     ['js/06-status-allies.js',
-      "t.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, pd, 'magic');",
+      "t.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, pd, 'magic', ally);",
       `pd = ${ON} ? _allyIllusionMagicDmg(ally, pd) : pd;   /* 🔌 加掛版補丁:同上(傭兵) */ `,
       '奇古獸特效·傭兵'],
     ['js/04-combat-attack.js',

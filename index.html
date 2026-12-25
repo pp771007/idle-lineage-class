@@ -14,7 +14,7 @@
     <title>放置天堂 - 單機完整版</title>
     <link rel="icon" type="image/png" href="assets/favicon.png">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
 
-    <link rel="stylesheet" href="css/style.css?v=803e4e99ff.9-login-layout">
+    <link rel="stylesheet" href="css/style.css?v=8ccf498d96.0-login-frame-1">
     <link rel="stylesheet" href="css/floating-ui.css?v=f9232e9e67.5.100-audit-tail">
     <link rel="stylesheet" href="css/tailwind-built.css?v=c0926cfba4"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
 </head>
@@ -26,13 +26,16 @@
     <!-- 創角畫面（🎨 v3.0.40 起始UI：310.png 固定底圖＋273~300 左下逐幀動畫·標題/選單/版號絕對定位於 4:3 藝術舞台上） -->
     <div id="creation-screen">
       <div id="login-art-stage">
-        <img id="login-bg-image" src="public/assets/login/310.png" alt="登入畫面背景">
+        <img id="login-bg-image" fetchpriority="high" src="public/assets/login/310.png" alt="登入畫面背景">
         <img id="login-anim-image" src="public/assets/login/273.png" alt="登入畫面動畫">
         <div id="login-title-layer" class="text-center">
             <h1 class="text-4xl font-bold text-yellow-400 mb-2">放置天堂 - 單機完整版</h1>
             <ol id="login-update-notes" aria-label="本次更新說明">
-                <li>刪除多餘編碼，並修改可能造成卡頓與存檔錯誤問題</li>
-                <li>由Astra 6替沒有遺物的敵人都補上新遺物，實際能力我自己都不知道</li>
+                <li>增加部分盜賊專用武器與技能，限定黑暗妖精學習</li>
+                <li>增加新防具套裝</li>
+                <li>平衡裝備與怪物能力</li>
+                <li>嘗試增加新模式(基於瘋狂席琳模式的怪物技能與特性調整而非單純數值增加)</li>
+                <li>微調部分數值完全相同的遺物</li>
             </ol>
         </div>
 
@@ -45,7 +48,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v3.9</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.0</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -136,29 +139,51 @@
     <script>
       // 登入頁逐幀動畫：273.png～300.png，使用相對路徑，GitHub Pages 可直接部署。
       (function(){
-        var first=273,last=300,frame=first,lastAt=0,stepMs=90,ready=false;
-        var base='public/assets/login/';
-        // 首頁 BGM 優先；頁面載入完成後再逐張載入動畫，避免 28 張圖片同時與音樂搶讀取／解碼資源。
-        function preloadFrame(n){
-          if(n>last){ready=true;return;}
-          var p=new Image();
-          p.onload=p.onerror=function(){preloadFrame(n+1);};
-          p.src=base+n+'.png';
-        }
-        function beginPreload(){setTimeout(function(){preloadFrame(first+1);},500);}
-        if(document.readyState==='complete') beginPreload();
-        else window.addEventListener('load',beginPreload,{once:true});
-        function animateLogin(now){
-          var screen=document.getElementById('creation-screen');
-          var img=document.getElementById('login-anim-image');
-          if(ready&&img&&screen&&!screen.classList.contains('hidden')&&now-lastAt>=stepMs){
-            frame=frame>=last?first:frame+1;
-            img.src=base+frame+'.png';
-            lastAt=now;
+        const screen = document.getElementById('creation-screen');
+        const img = document.getElementById('login-anim-image');
+        const first = 273, last = 300, base = 'public/assets/login/';
+        const frames = [];
+        let frame = first, next = first + 1, pending = 0, timer = 0;
+        const visible = () => !document.hidden && !screen.classList.contains('hidden');
+        // 首圖和背景優先。後續最多兩張同時載入，只讀到目前進度後五張。
+        function pump() {
+          while (visible() && pending < 2 && next <= last && next <= frame + 5) {
+            const n = next++, p = new Image();
+            pending++;
+            p.fetchPriority = 'low';
+            p.onload = p.onerror = function () {
+              p.onload = p.onerror = null;
+              frames[n] = p.naturalWidth ? p.src : null;
+              pending--;
+              pump();
+            };
+            p.src = base + n + '.png';
           }
-          requestAnimationFrame(animateLogin);
         }
-        requestAnimationFrame(animateLogin);
+        function advance() {
+          if (!visible()) return;
+          for (let i = 0; i <= last - first; i++) {
+            const n = frame === last ? first : frame + 1;
+            if (n !== first && frames[n] === undefined) break;
+            frame = n;
+            if (n !== first && frames[n] === null) continue;
+            img.src = n === first ? base + first + '.png' : frames[n];
+            break;
+          }
+          pump();
+          timer = setTimeout(advance, 90);
+        }
+        function sync() {
+          clearTimeout(timer);
+          if (!visible() || document.readyState !== 'complete') return;
+          pump();
+          timer = setTimeout(advance, 90);
+        }
+        // 不在載入事件前加入新請求，以免影響讀檔初始化和首頁音效。
+        if (document.readyState !== 'complete') window.addEventListener('load', sync, { once: true });
+        document.addEventListener('visibilitychange', sync);
+        new MutationObserver(sync).observe(screen, { attributes: true, attributeFilter: ['class'] });
+        sync();
       })();
     </script>
 
@@ -234,6 +259,7 @@
                 </div>
             </div> <!-- 👈 就是少了這個標籤！它是用來把 panel-header 關閉的 -->
             
+            <div id="inferno-hud" hidden></div>
             <div id="battle-view" class="p-4"><div id="status-icon-bar" aria-label="角色狀態圖示"></div><div id="mob-list" class="flex gap-4 w-full"></div></div>
                 
                 <div id="town-view" class="hidden p-6 flex-col items-center gap-4 flex-1 h-full min-h-0">
@@ -554,38 +580,42 @@
     </script>
 
     <script src="js/anim-manifest.js?v=8168f3d2c7.8.12-necro-relics"></script>
-    <script src="js/00-data.js?v=7d19facfa5.9-update-notes"></script>
-<script src="js/01-drops-config.js?v=b048b4f328.8.38-relic-completion"></script>
-<script src="js/02-stats-recompute.js?v=58d8f7220b.8.39-relic-runtime"></script>
-    <script src="js/03-combat-core.js?v=59e925248e.8.39-relic-runtime"></script>
-    <script src="js/04-combat-attack.js?v=edbc112af5.8.39-relic-runtime"></script>
-<script src="js/05-kill-progression.js?v=7a8adb68e6.8.34-merc-trial-class-loot"></script>
-    <script src="js/06-status-allies.js?v=79c159480b.8.39-relic-runtime"></script>
-    <script src="js/07-skills-cast.js?v=4fd4b0a386.8.26-flywing-relics"></script>
-<script src="js/08-items-equip.js?v=0e93a9bcd8.8.38-relic-completion"></script>
-<script src="js/09-vfx-render.js?v=c3ba01080a.8.35-runtime-cleanup"></script>
-    <script src="js/10-ui-tabs.js?v=b504b2b269.8.38-relic-completion"></script>
-<script src="js/11-world-map.js?v=dce16f586a.8.17-item-stack-source"></script>
+    <script src="js/00-data.js?v=d6bc7eb358.0-1"></script>
+<script src="js/01-drops-config.js?v=01c84d4a3e.9-relic-stats-1"></script>
+<script src="js/02-stats-recompute.js?v=c0fcdb260d.9-inferno-2"></script>
+    <script src="js/03-combat-core.js?v=99f79860ff.9-inferno-2"></script>
+    <script src="js/04-combat-attack.js?v=779a18a69d.9-inferno-2"></script>
+<script src="js/05-kill-progression.js?v=ea697f5f62.9-inferno-2"></script>
+    <script src="js/06-status-allies.js?v=008cee260d.9-inferno-2"></script>
+    <script src="js/07-skills-cast.js?v=03c3363013.9-inferno-2"></script>
+<script src="js/08-items-equip.js?v=da7c769972.9-inferno-2"></script>
+<script src="js/09-vfx-render.js?v=8eddf2e22a.9-inferno-1"></script>
+    <script src="js/10-ui-tabs.js?v=197caa1ea1.9-inferno-2"></script>
+<script src="js/11-world-map.js?v=0639568467.9-inferno-2"></script>
 <script src="js/12-npc-quests.js?v=ee9d3da58b.8.36-save-integrity"></script>
-<script src="js/13-shop-save.js?v=9d9a59af40.8.37-item-transactions"></script>
-<script src="js/14-craft-pandora.js?v=45e146de96.8.37-item-transactions"></script>
+<script src="js/13-shop-save.js?v=2dcbc02529.9-inferno-2"></script>
+<script src="js/14-craft-pandora.js?v=9698c2c389.9-pirate-lizard-2"></script>
 <script src="js/15-cards.js?v=0c6f17786d.8.37-item-transactions"></script>
-<script src="js/16-equip-book.js?v=75c8aeffa0.8.38-relic-completion"></script>
+<script src="js/16-equip-book.js?v=3a08b88232.9-demon-wand-1"></script>
 <script src="js/18-misc-book.js?v=efb9d0a866.8.15-legacy-import-smooth"></script>
 <script src="js/17-audio.js?v=07c972f6fe.8.1-monia-sfx"></script>
-<script src="js/19-equipment-window.js?v=3d33f8f53d.7.57"></script>
+<script src="js/19-equipment-window.js?v=6d6a8dc9a5.9-review-1"></script>
 <script src="js/20-warehouse-window.js?v=f0ce1aeb02.5.100-audit-tail"></script>
 <script src="js/21-relic-book.js?v=7d118874fb.8.15-legacy-import-smooth"></script>
-    <script src="js/23-summons.js?v=f5f505462f.8.23-sherine-set-rework"></script>
-    <script src="js/22-pets.js?v=665accdc36.8.23-sherine-set-rework"></script>
+    <script src="js/23-summons.js?v=d0928afa0a.9-inferno-2"></script>
+    <script src="js/22-pets.js?v=430f8381ab.9-inferno-2"></script>
     <script src="js/24-pandora-relic-market.js?v=86fa1204d0.8.35-runtime-cleanup"></script>
     <script src="js/25-clan-system.js?v=c78fb35df2.8.7-social-private"></script>
-    <script src="js/26-world-channel.js?v=f88c1183fa.8.35-runtime-cleanup"></script>
-<script src="js/28-pvp-arena.js?v=3448feb9f9.7.89-stage33-host-sign"></script>
+    <script src="js/26-world-channel.js?v=bd4b144537.9-pirate-lizard-2"></script>
+<script src="js/28-pvp-arena.js?v=94ae1fc3f2.9-dual-dagger-1"></script>
 <script src="js/29-siege-v2-data.js?v=eae6887df7.7.63-siege-v2"></script>
 <script src="js/30-siege-v2.js?v=616f9643f4.7.89-castle-ring-layout"></script>
-<script src="js/31-castle-guards.js?v=91544fd42d.8.23-sherine-set-rework"></script>
-<script src="js/32-threat.js?v=a62547f4a1.8.35-runtime-cleanup"></script>
+<script src="js/31-castle-guards.js?v=856b97deca.9-inferno-2"></script>
+<script src="js/32-threat.js?v=f69d270503.9-inferno-1"></script>
+<script src="js/33-inferno.js?v=348e1ec608.9-inferno-2"></script>
+<script src="js/34-inferno-traits.js?v=bec7caa594.9-inferno-2"></script>
+<script src="js/35-inferno-world.js?v=589e6c7a20.9-inferno-2"></script>
+<script src="js/36-inferno-tactics.js?v=9673209989.9-inferno-2"></script>
     <!-- ═══════════ 加掛版外掛層（核心永遠是原作者原版；我們的功能全部是外掛疊上去） ═══════════ -->
     <!-- 此區塊由 scripts/sync-upstream.mjs 於「拉上游 index.html 後」自動注入到 </body> 之前。?v= 由 stamp-code-versions 補。 -->
     <!-- 🌓 宣告「這頁本來就是深色」：沒宣告的話 Android Chrome 的「自動深色主題」會自己疊一層反轉，

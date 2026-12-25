@@ -10,7 +10,7 @@
  *   st-class(暱稱) / st-lv / st-ac / st-mr / st-gold / txt-hp / txt-mp / bar-hp / bar-mp / bar-exp。
  *   讀不到就顯示 '--'，任何一項失效都不會影響其他項，也不會弄壞遊戲。
  *
- * 🔮 席琳的世界只顯示一個字（席＝一般、瘋＝瘋狂），狀態列本身不換底色——底色會蓋掉血條的辨識度，
+ * 🔮 席琳的世界只顯示一個字（席＝一般、瘋＝瘋狂、煉＝煉獄），狀態列本身不換底色——底色會蓋掉血條的辨識度，
  *   而且 body 上早有核心給的 .sherine-world / .sherine-mad，要辨識世界狀態不缺這一味。
  *
  * 兩種顯示模式（都自己判，不讀別的外掛掛的 class）：
@@ -240,9 +240,15 @@
     el.sherine = strip.querySelector('#ms-sherine');
   }
 
-  // 🔮 '' / 'on'(席琳的世界) / 'mad'(瘋狂的席琳世界)
+  // 🔮 '' / 'on'(席琳的世界) / 'mad'(瘋狂的席琳世界) / 'inferno'(煉獄;核心的 sherineMadActive 也會回 true,所以要先問)
+  var SHERINE_MARK = {
+    on:      { ch: '席', title: '席琳的世界' },
+    mad:     { ch: '瘋', title: '瘋狂的席琳世界' },
+    inferno: { ch: '煉', title: '席琳的煉獄' }
+  };
   function sherineState() {
     try {
+      if (typeof infernoEnabled === 'function' && infernoEnabled()) return 'inferno';
       if (typeof sherineMadActive === 'function' && sherineMadActive()) return 'mad';
       if (typeof sherineWorldActive === 'function' && sherineWorldActive()) return 'on';
     } catch (e) {}
@@ -272,9 +278,10 @@
     if (sh !== _lastSherine) {
       _lastSherine = sh;
       if (el.sherine) {
-        el.sherine.textContent = sh === 'mad' ? '瘋' : (sh === 'on' ? '席' : '');
-        el.sherine.title = sh === 'mad' ? '瘋狂的席琳世界' : (sh === 'on' ? '席琳的世界' : '');
-        el.sherine.classList.toggle('ms-sherine-mad', sh === 'mad');
+        var mark = SHERINE_MARK[sh];
+        el.sherine.textContent = mark ? mark.ch : '';
+        el.sherine.title = mark ? mark.title : '';
+        el.sherine.classList.toggle('ms-sherine-mad', sh === 'mad' || sh === 'inferno');
         el.sherine.style.display = sh ? '' : 'none';
       }
     }

@@ -8,7 +8,7 @@
  *
  * 資料來源:afk-offline 寫的即時地圖記錄 afk_map_<slot>(較準)、最後活躍心跳 afk_ts_<slot>;
  *   讀不到 afk_map_ 就退回存檔 blob 的 ms.current。地圖中文名與離線上限走 window.__afk。
- *   席琳世界狀態讀存檔 blob 的 player.sherineWorld / sherineMad。
+ *   席琳世界狀態讀存檔 blob 的 player.sherineWorld / sherineMad / sherineInferno(煉獄,另帶難度)。
  *
  * 優雅降級:renderLoadSelect / __afk 不存在就安靜停用,不弄壞畫面。
  */
@@ -52,11 +52,12 @@
       if (idleMs >= capH * 3600000) idleText += '（收益上限 ' + capH + ' 小時）';   // 顯示真實時間,超過上限時提醒收益封頂
     }
 
-    // 🔮 席琳世界狀態:存於 player.sherineWorld / player.sherineMad(兩者互斥),回 '' / 'world' / 'mad'
+    // 🔮 席琳世界狀態:三者互斥,回 '' / 'world' / 'mad' / 'inferno'
     var p = save && save.p;
-    var sherine = p ? (p.sherineMad ? 'mad' : (p.sherineWorld ? 'world' : '')) : '';
+    var sherine = p ? (p.sherineInferno ? 'inferno' : (p.sherineMad ? 'mad' : (p.sherineWorld ? 'world' : ''))) : '';
+    var tier = (sherine === 'inferno' && typeof INFERNO_TIERS !== 'undefined') ? INFERNO_TIERS[p.infernoDifficulty || 0] : null;
 
-    return { mapName: mapName, idleText: idleText, sherine: sherine };
+    return { mapName: mapName, idleText: idleText, sherine: sherine, tier: tier ? tier.name : '' };
   }
 
   window.AFK_SLOTINFO = { version: '1.0.0', read: read };
@@ -82,6 +83,12 @@
       + 'background:rgba(2,6,23,.9);';
   }
 
+  var SHERINE_TAG = {
+    world:   { color: '#4ade80', text: '🔮 席琳世界' },
+    mad:     { color: '#fb7185', text: '🔥 瘋狂席琳' },
+    inferno: { color: '#fb923c', text: '👹 煉獄' }
+  };
+
   function decorateCards() {
     var grid = document.getElementById('load-slot-grid');
     if (!grid) return;
@@ -95,7 +102,8 @@
       if (!info.mapName && !info.idleText && !info.sherine) continue;
       try { if (getComputedStyle(card).position === 'static') card.style.position = 'relative'; } catch (e) {}
       var html = '';
-      if (info.sherine) html += '<span style="color:' + (info.sherine === 'mad' ? '#fb7185' : '#4ade80') + ';">' + (info.sherine === 'mad' ? '🔥 瘋狂席琳' : '🔮 席琳世界') + '</span>';
+      var tag = SHERINE_TAG[info.sherine];
+      if (tag) html += '<span style="color:' + tag.color + ';">' + tag.text + (info.tier ? '・' + esc(info.tier) : '') + '</span>';
       if (info.mapName) html += '<span style="color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;">📍 ' + esc(info.mapName) + '</span>';
       if (info.idleText) html += '<span style="color:#cbd5e1;">' + esc(info.idleText.replace('⏱ 已掛機 ', '⏱ ')) + '</span>';
       var cap = document.createElement('span');

@@ -427,6 +427,12 @@
     };
   }
 
+  // ---- 木人場不套煉獄規則：怪物能力、區域環境、援軍全看 infernoActive()，量傷害要的是穩定的假怪 ----
+  if (typeof window.infernoActive === 'function') {
+    var _origInfernoActive = window.infernoActive;
+    window.infernoActive = function () { return !inTrain() && _origInfernoActive.apply(this, arguments); };
+  }
+
   // ---- 木人場禁止瞬移：包住 doTeleport（清空 mapState.mobs＝連訓練假怪一起清掉）與瞬移卷軸的 useItem。
   //   自動化的「遇BOSS自動逃離」與「自動瞬移找BOSS(傳送控制戒指)」都會在木人場成立——找BOSS那條的條件是
   //   「場上沒有BOSS就瞬移」，而訓練假怪多半不是BOSS → 進場沒幾秒就把假怪整批清光（看起來像怪被打死/消失），
@@ -545,9 +551,10 @@
   function applyWorldMode() {
     if (worldMode === 'normal') return;
     if (typeof window.applySherineBuff !== 'function' || typeof player === 'undefined' || !player) return;
-    var sw = player.sherineWorld, sm = player.sherineMad;
+    var sw = player.sherineWorld, sm = player.sherineMad, si = player.sherineInferno;
     player.sherineWorld = (worldMode === 'sherine');
     player.sherineMad = (worldMode === 'mad');
+    player.sherineInferno = false;   // 煉獄開著時核心一律當成瘋狂席琳 → 不關掉的話選「席琳的世界」也會變瘋狂強度
     try {
       for (var i = 0; i < mapState.mobs.length; i++) {
         var m = mapState.mobs[i];
@@ -556,7 +563,7 @@
         m.hp = TRAIN_HP; m.curHp = TRAIN_HP;   // buff 會把 HP ×3/×5，統一回木人場天文血量
       }
     } finally {
-      player.sherineWorld = sw; player.sherineMad = sm;
+      player.sherineWorld = sw; player.sherineMad = sm; player.sherineInferno = si;
     }
   }
 

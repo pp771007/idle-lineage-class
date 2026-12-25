@@ -294,6 +294,8 @@
   function snapshot() {
     var inv = {};
     try { (player.inv || []).forEach(function (i) { if (i && i.id) inv[i.id] = (inv[i.id] || 0) + (i.cnt || 1); }); } catch (e) {}
+    // 煉獄戰利品存在神殿、不進背包 → 當成道具一起比對。它沒有道具資料,顯示時會直接用這個名稱
+    try { if (player.infernoLoot) INFERNO_TIERS.forEach(function (t) { inv[t.loot] = player.infernoLoot[t.id] || 0; }); } catch (e) {}
     return { gold: player.gold || 0, exp: player.exp || 0, lv: player.lv || 0, inv: inv };
   }
   function fmt(n) { try { return (n || 0).toLocaleString(); } catch (e) { return '' + n; } }
@@ -532,6 +534,7 @@
   //   大存檔的 JSON.stringify+壓縮是結算的大宗成本——頭目密集圖 24h 可達數百次)。
   //   檢查點與結算尾自己要存時暫時放行(見 doCheckpoint);錨點不動,被擋掉的段落中斷了也只是重算,不丟收益。
   var _saveSquelch = false;
+  var _infFast = false;   // 煉獄:快速段正在發獎 → 復活／分裂／自爆／復仇不展開(它們對殺速的影響已含在取樣裡)
   // ⏱ 結算分段計時:只在結算期間掛上(runCatchup 開頭裝、finally 拆),平時完全不存在 → 線上零開銷。
   //   為什麼要有:玩家回報「同一台裝置、同一張圖,兩隻角色差幾十倍」時,舊欄位(總耗時＋事件數)分不出
   //   時間花在哪——「平均 ms/事件」的分母只是快轉呼叫次數,一個事件可能殺 1 隻也可能殺 20 隻,兩隻角色
@@ -751,6 +754,8 @@
     //   svcPerEvent=平均每次死亡事件的純戰鬥拍數(場上有怪的拍數÷死亡事件數)、batchPerEvent=平均每次事件同時死幾隻;
     //   快速段一個事件殺一批、推進一個事件間隔。單體角色 batch≈1,行為同舊;AOE 角色 batch>1,清場速度跟上真實。
     var svcPerEvent = 0, batchPerEvent = 1, busyTicks = 0, deathEvents = 0, _prevKillSum = 0;
+    var infernoOn = !!player.sherineInferno;
+    var infRate = 0, infTicks = 0, infKills = 0;   // 煉獄:取樣實測「每拍有獎勵的擊殺數」,以及快速段至今推進的拍數／擊殺數
     var consumePerTick = null, consumeAcc = null, buffSecAcc = 0;
     var sampleFrom = 0, sampleKills0 = 0, sampleBusy0 = 0, sampleEvents0 = 0, sampleCnt0 = null, sampleGain0 = null, sampleMinHp = 1;
     var sampleEnd = fastEligible ? FAST_SAMPLE_TICKS : Infinity, sampleGrew = false;
@@ -767,14 +772,14 @@
       var eq = [];
       try { for (var k in player.eq) { var e = player.eq[k]; if (e && e.id) eq.push(k + ':' + e.id + ':' + (e.en || 0)); } } catch (e) {}
       eq.sort();
-      return ['v3', mapState.current, player.lv, player.sherineWorld ? 1 : 0, player.sherineMad ? 1 : 0,
+      return ['v3', mapState.current, player.lv, player.sherineWorld ? 1 : 0, player.sherineInferno ? 'i' + (player.infernoDifficulty || 0) : (player.sherineMad ? 1 : 0),
         player.classicMode ? 1 : 0, player.traditionalMode ? 1 : 0, eq.join(',')].join('|');   // v2:2026-07-11 上游大移植(遺物效果/傭兵攻速/能力上限100/藥水隨機)殺速普遍改變,讓全體舊統計失效重取樣;v3:既有存檔的 boss 統計可能是「瞬移逃離被誤記成安全擊殺」的髒值(照它走會把玩家想躲的 BOSS 全部秒殺),一律作廢重取樣
     }
     function saveOffStats() {   // 量到新統計就更新快取(隨檢查點/結算尾的 saveGame 固化進存檔)
       try {
         if (!(svcPerEvent > 0)) return;
         if (hpFloorFixed) return;   // 斷貨後的「質變戰局」統計不寫快取:簽章不含消耗品庫存,隔天補貨後會拿沒藥的殺速亂算
-        player._offStats = { v: 1, sig: offStatsSig(), svcE: svcPerEvent, batch: batchPerEvent, consume: consumePerTick || {}, boss: bossStats, savedAt: Date.now() };
+        player._offStats = { v: 1, sig: offStatsSig(), svcE: svcPerEvent, batch: batchPerEvent, rate: infRate, consume: consumePerTick || {}, boss: bossStats, savedAt: Date.now() };
       } catch (e) {}
     }
     // ═══ 結算統計快取(宣告結束) ═══════════════════════════════════════════════
@@ -805,6 +810,7 @@
         fastOff = true; fastWhy = 'few-kills'; console.info('[AFK] 快速結算不啟用:取樣擊殺數太少(' + kills + '),樣本不可信,全程真模擬。'); return;
       }
       var winTicks = Math.max(1, done - sampleFrom);
+      infRate = kills / winTicks; infTicks = infKills = 0;
       // ⚡ 事件驅動:只取「純戰鬥」拍數(場上有怪的拍),出怪等待交給真實排程推進——
       //   否則等待時間被算進殺速、事件迴圈又再等一次出怪 → 雙重計時、收益偏低。
       var evs = Math.max(1, deathEvents - sampleEvents0);
@@ -982,6 +988,23 @@
         } catch (e2) { break; }
       }
     }
+    function fastStepInferno() {   // 煉獄版的一步:發獎期間關掉死亡連鎖,並把總殺速壓在取樣實測值
+      var field = mapState.mobs;
+      for (var i = 0; i < field.length; i++) {   // 取樣結束時還在等復活的怪 → 直接站起來,否則會永遠佔住格位
+        var m = field[i];
+        if (m && m._infernoReviveAt) { m._infernoReviveAt = 0; m._dead = false; m.curHp = Math.max(1, Math.ceil(m.hp * 0.3)); }
+      }
+      try { infernoBlasts.delete(field); } catch (e) {}   // 還沒爆的不可留到之後一次引爆
+      var k0 = tallySum(killTally), d0 = done, ok;
+      _infFast = true;
+      try { ok = fastEventStep(); } finally { _infFast = false; }
+      infKills += tallySum(killTally) - k0; infTicks += done - d0;
+      if (ok && infRate > 0) {
+        var ahead = infKills / infRate - infTicks;
+        if (ahead >= 1) { infTicks += ahead; ok = fastAdvance(ahead); }
+      }
+      return ok;
+    }
     function fastEventStep() {   // ⚡ 事件驅動快速段的一步:原作排程出怪 → 殺「最早出生」那隻(或推進到下一個出怪時點);回 false = 退回全模擬
       try {
         maybeSpawnMobs();   // 核心 js/03 與 tick() 同一份排程:空格排 delay、到時 spawnMob——出怪延遲/長老之室節流/後排格/加速效果全照原作
@@ -1047,6 +1070,7 @@
             && (Date.now() - (player._offStats.savedAt || 0)) < OFFSTATS_MAX_AGE_MS)) return false;
       svcPerEvent = player._offStats.svcE;
       batchPerEvent = Math.max(1, player._offStats.batch || 1);
+      infRate = player._offStats.rate || 0;
       consumePerTick = {}; for (var _ck in player._offStats.consume) consumePerTick[_ck] = player._offStats.consume[_ck];
       consumeAcc = {};
       bossStats = player._offStats.boss || {};
@@ -1171,7 +1195,7 @@
               done++; _realSimTicks++;
               var _hpB = (player.mhp > 0) ? (player.hp / player.mhp) : 1;
               if (_hpB < fastBossMinHp) fastBossMinHp = _hpB;
-              var _bAlive = mapState.mobs.some(function (x) { return x && x.uid === fastBossUid && !x._dead; });   // 事件驅動:BOSS 可能在任一格位,依 uid 掃全場
+              var _bAlive = mapState.mobs.some(function (x) { return x && x.uid === fastBossUid && (!x._dead || x._infernoReviveAt); });   // 事件驅動:BOSS 可能在任一格位,依 uid 掃全場
               if (!_bAlive) {   // BOSS 離開場上 → 先分辨「真的被打死」還是「只是不在場上」,再決定要不要記統計
                 fastBossUid = null;
                 // 🌀 沒有經 killMob 死掉卻不在場上 = 被瞬移走(tick() 裡的 autoActions 迴避頭目)或場面被重置。
@@ -1205,7 +1229,7 @@
             //   失敗分兩種:消耗品斷貨(_dryHit)=戰局質變 → 重新取樣(固定 70% 門檻)評估「沒藥的新戰局」,
             //   撐得穩就回快速;其他(出怪異常等)→ 安全網,永久退回全模擬。
             _fastEvents++;
-            if (!fastEventStep()) {
+            if (!(infernoOn ? fastStepInferno() : fastEventStep())) {
               if (_dryHit) {
                 _dryHit = false;
                 fastMode = false; fastWhy = 'dry'; sampleGrew = false; hpFloorFixed = true;
@@ -1731,8 +1755,17 @@
     }
     if (typeof killMob === 'function') {
       var _km = killMob;
+      if (typeof infernoRevive === 'function' && typeof infernoOnMonsterDeath === 'function') {
+        var _ir = infernoRevive, _iod = infernoOnMonsterDeath;
+        window.infernoRevive = function () { return _infFast ? false : _ir.apply(this, arguments); };
+        window.infernoOnMonsterDeath = function () { if (_infFast) return; return _iod.apply(this, arguments); };
+      }
+      var paysOut = function (m) {   // 煉獄的援軍／分身／分裂體沒獎勵,會復活的那次「死亡」也不算一殺
+        if (m._infernoNoReward) return false;
+        return _infFast || !(m._infernoTraits && m._infernoTraits.indexOf('revive') >= 0 && !m._infernoRevived && infernoActive());
+      };
       window.killMob = function (idx) {
-        if (window.__afkKillTally) { try { var m = mapState.mobs[idx]; if (m && !m._dead && m.n) window.__afkKillTally[m.n] = (window.__afkKillTally[m.n] || 0) + 1; } catch (e) {} }
+        if (window.__afkKillTally) { try { var m = mapState.mobs[idx]; if (m && !m._dead && m.n && paysOut(m)) window.__afkKillTally[m.n] = (window.__afkKillTally[m.n] || 0) + 1; } catch (e) {} }
         return _km.apply(this, arguments);
       };
     }

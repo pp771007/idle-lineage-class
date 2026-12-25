@@ -115,11 +115,19 @@
             // 登入頁：上游用「絕對定位藝術舞台」——#main-menu(top:31%) 與 #login-meta-layer(版權·pin bottom:4%) 各自絕對定位。
             //   我方往 #main-menu 注入了掉落查詢/小百科/外掛框後它變很高 → 蓋到底部版權層(文字重疊·使用者回報)。
             //   手機改成「流式堆疊」(DOM 序 title→menu→meta 自然由上而下排)，不再重疊；藝術背景圖 absolute inset:0 照樣鋪滿。
-            + 'body.m-mobile #login-art-stage{ height:auto !important; min-height:100dvh; aspect-ratio:auto !important; display:flex !important; flex-direction:column !important; justify-content:flex-start !important; }\n'
+            + 'body.m-mobile #login-art-stage{ width:100% !important; height:auto !important; min-height:100dvh; aspect-ratio:auto !important; display:flex !important; flex-direction:column !important; justify-content:flex-start !important; }\n'
+            //   背景要自己鋪滿:上游手機版把圖放大到只剩左側金框、文字排在框內,那是照它的絕對定位算的;
+            //   我方內容往下流、比金框高 → 沿用會讓字跨在框線上。燭火動畫是疊在底圖固定位置的另一張圖,
+            //   鋪滿裁切後對不上(會看到兩支蠟燭),底圖本來就畫了蠟燭 → 不顯示那層。
+            + 'body.m-mobile #login-bg-image{ inset:0 !important; width:100% !important; max-width:none !important; height:100% !important; max-height:none !important; object-fit:cover !important; object-position:54% center; opacity:.84; }\n'
+            + 'body.m-mobile #login-anim-image{ display:none; }\n'
+            + 'body.m-mobile #login-art-stage::after{ content:none !important; }\n'
+            + 'body.m-mobile #login-title-layer h1{ margin-bottom:8px; font-size:clamp(24px, 7vw, 32px); }\n'
+            + 'body.m-mobile #login-update-notes{ width:86%; max-width:460px; font-size:13px; line-height:1.5; }\n'
             + 'body.m-mobile #login-title-layer, body.m-mobile #main-menu, body.m-mobile #login-meta-layer{ position:static !important; left:auto !important; right:auto !important; top:auto !important; bottom:auto !important; width:auto !important; transform:none !important; }\n'
             //   標題 margin-top 要讓過左上角的外掛開關鈕(afk-toggles 的 #afk-toggles-entry:top 6px＋高 ~29px,
             //   兩者都在橫幅下方起算)。上游 v3.9 標題變長、置中後左緣伸進那顆鈕底下,14px 會蓋掉第一個字。
-            + 'body.m-mobile #login-title-layer{ margin-top:40px; }\n'
+            + 'body.m-mobile #login-title-layer{ margin-top:40px; margin-bottom:12px; }\n'
             + 'body.m-mobile #login-meta-layer{ margin:10px auto 18px !important; text-align:center; }';
         (document.head || document.documentElement).appendChild(st);
     }

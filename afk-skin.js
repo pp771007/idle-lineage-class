@@ -81,12 +81,13 @@
        字級用 min(1.25vh,.94vw)=「舞台高度的 1.25%」(舞台是 4:3、高=min(100vh,75vw)):
        整塊隨舞台等比縮放,小視窗才不會漲上去壓到標題。⚠ 上限別調太高——一調高,在小視窗
        (整塊還沒縮到上限以下)就會頂到標題;smoke 第一輪有驗「不壓到標題/版號」。
-       上游 v3.9 把標題下的副標換成多行更新說明(#login-update-notes),標題底到原版號位置(41.5%)
-       只剩 ~13%、塞不下入口(~16%)→ 有 panel 時把版本號層(#login-meta-layer)往下挪到 47.5%
-       (版權字底端約 54%,仍在金框內 ~57%),panel 底緣跟著貼在新版號上方 1.3%。
+       標題下是多行更新說明(#login-update-notes),條數每版不同,五條時底端在 34% → 到原版號位置(41.5%)
+       塞不下入口(~16%)。有 panel 時把版本號層(#login-meta-layer)往下挪到 52%
+       (版權字底端約 58.5%,仍在金框內 ~60%),panel 底緣跟著貼在新版號上方 1.3%。
+       ⚠ 這已經貼到金框底,更新說明再變長就沒有空間可挪,要改成縮小說明的字。
        只在 panel 存在時挪(stage 掛 .afk-has-panel,見 ensurePanel)→ 關掉本外掛首頁就是原版版面。 */
-    '#login-art-stage.afk-has-panel #login-meta-layer{top:47.5%;}',
-    '#afk-plugin-panel{position:absolute;z-index:5;left:5.8%;width:25.4%;top:21.8%;bottom:53.8%;',
+    '#login-art-stage.afk-has-panel #login-meta-layer{top:52%;}',
+    '#afk-plugin-panel{position:absolute;z-index:5;left:5.8%;width:25.4%;top:34.5%;bottom:49.3%;',
       'display:flex;flex-direction:column;align-items:center;justify-content:flex-end;',
       'gap:.42em;font-size:clamp(8px,min(1.25vh,.94vw),16px);}',
     /* 選角/創角時作者會把 #main-menu 加 .hidden,入口要跟著收起來。
